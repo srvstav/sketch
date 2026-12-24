@@ -2,7 +2,7 @@
 
 **Paste your notes and get study cards made only from your own sentences. Then sketch hides the key terms and you fill them in.**
 
-**[Open sketch](https://srvstav.github.io/sketch/)** · free, no account, no AI key, works right away
+**[Open sketch](https://srvstav.github.io/sketch/)** · free, no account, nothing to set up
 
 ![Recall practice in sketch: cards about glycolysis with three key terms hidden and blanks to fill in](docs/recall.png)
 
@@ -35,7 +35,8 @@ being listed.
 ## Draw with AI (optional)
 
 This mode rewords your notes and picks a picture whose shape fits each idea. **It can get facts wrong**, so compare it
-with your notes. It needs your own key.
+with your notes. It needs your own key, so it isn't on
+the normal page: open [sketch/?ai](https://srvstav.github.io/sketch/?ai).
 
 1. **Map.** The model reads the material and finds the 3–8 core ideas. For each one it picks a shape that matches its
    structure: a process becomes a machine, a trade-off a seesaw, an argument a road with a fork. It also writes
