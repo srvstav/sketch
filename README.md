@@ -1,10 +1,27 @@
-<p align="center"><b>Live: <a href="https://srvstav.github.io/sketch/">srvstav.github.io/sketch</a></b><br>Paste your course notes and get labelled pictures of the main ideas, then practise filling in the labels.</p>
-
 # sketch
 
-Turn lecture slides, a chapter or your notes into pictures you can't forget. Every picture is tested before you see it.
+**Paste your course notes and get labelled pictures of the main ideas. Then sketch hides the labels and you fill them in.**
 
-1. **Map.** Claude reads the material and finds the 3–8 core ideas. For each one it picks a shape that matches its
+**[Open sketch](https://srvstav.github.io/sketch/)** · free, no account · click *Open example* to try it without a key
+
+![Recall practice in sketch: a picture of glycolysis as a factory line, with some labels hidden and blanks to fill in](docs/recall.png)
+
+The picture above was made by sketch from [these notes](examples/cellular-respiration/notes.md) with a free Gemini
+model. The example inside the app is drawn by hand, to show how a deck works before you add a key.
+
+- **The shape fits the idea.** A process becomes a factory line, a loop becomes a wheel, a cause becomes dominoes.
+- **Each picture is checked.** A second model call sees only the picture and answers exam-style questions about your
+  notes. Below 80%, sketch redraws it. It can still make mistakes, so compare it with your notes.
+- **You do the remembering.** Labels you miss come back first, and reviews are spaced over 1, 3, 7, 16 and 35 days.
+- **It runs in your browser.** You bring a key ([free from Google](https://aistudio.google.com/apikey)). Your notes go
+  only to the AI provider you choose.
+
+sketch is new and hasn't been tested with a class yet. If you try it on real notes,
+[tell me what was confusing](https://github.com/srvstav/sketch/issues).
+
+## How it works
+
+1. **Map.** The model reads the material and finds the 3–8 core ideas. For each one it picks a shape that matches its
    structure: a process becomes a machine, a trade-off a seesaw, an argument a road with a fork. It also writes
    5 exam-style questions per idea.
 2. **Draw.** One SVG per idea, plus an overview map of the whole topic. Key terms are marked for recall practice.
@@ -28,7 +45,7 @@ npm run serve       # → http://localhost:8080
 ```
 
 No build step. To host it, put the repo on any static host (GitHub Pages works). Try the bundled example deck
-without a key: *Try an example: cellular respiration*.
+without a key: *Open example: cellular respiration*.
 
 ## Measure it
 
@@ -76,3 +93,7 @@ examples/                hand-drawn example deck + notes, summary and quiz for t
 - A strict Content-Security-Policy limits the page to its own files, esm.sh (the Claude SDK), Google Fonts, and the
   Anthropic and Gemini APIs.
 - The judge call never sees your material, only the picture, so a picture can't pass by leaning on the text.
+
+## Licence
+
+[MIT](LICENSE)

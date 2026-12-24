@@ -10,10 +10,11 @@ const dir = new URL(`../examples/${name}/`, import.meta.url);
 const meta = JSON.parse(readFileSync(new URL('meta.json', dir), 'utf8'));
 const pic = (file) => cleanSvg(readFileSync(new URL(file, dir), 'utf8'), { DOMParser });
 
+// Hand-made pictures never went through the check, so they carry no score.
 const deck = {
   ...meta.deck,
   overview: meta.overview ? { ...pic(meta.overview.file), caption: meta.overview.caption, hook: '' } : null,
-  ideas: meta.ideas.map(({ file, ...idea }, n) => ({ ...idea, n: n + 1, ...pic(file), score: 1, rounds: [] })),
+  ideas: meta.ideas.map(({ file, ...idea }, n) => ({ ...idea, n: n + 1, ...pic(file), score: null, rounds: [] })),
   recall: {},
 };
 writeFileSync(new URL('deck.sketch.json', dir), deckToJson(deck));

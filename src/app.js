@@ -175,7 +175,7 @@ function renderHome() {
 const dueLabels = (d) => dueByPicture(d).reduce((n, p) => n + p.due, 0);
 
 const avgScore = (d) => {
-  const s = d.ideas.filter((i) => i.svg && i.questions?.length);
+  const s = d.ideas.filter((i) => i.svg && i.questions?.length && i.score != null);
   return s.length ? `${Math.round((s.reduce((n, i) => n + i.score, 0) / s.length) * 100)}% checked` : 'shared deck';
 };
 
@@ -286,6 +286,7 @@ function openDeck(deck, { review = false } = {}) {
   state.recall = null;
   state.explain = null;
   renderDeck();
+  scrollTo(0, 0); // on phones the button that opened the deck is far down the page
 }
 
 function go(i) {
@@ -310,7 +311,7 @@ function renderDeck() {
       h('button', { 'aria-current': i === state.index ? 'true' : 'false', onclick: () => go(i) },
         h('span', { class: 'n', text: s.n }),
         h('span', { class: 'nm' }, s.title, h('small', { text: s.error && !s.svg ? 'not drawn' : s.shape })),
-        s.questions?.length && s.svg ? h('span', { class: `score ${s.score >= (deck.passAt ?? 0.8) ? 'pass' : 'low'}`, text: `${Math.round(s.score * s.questions.length)}/${s.questions.length}`, title: 'Picture-only quiz score' }) : '')))),
+        s.questions?.length && s.svg && s.score != null ? h('span', { class: `score ${s.score >= (deck.passAt ?? 0.8) ? 'pass' : 'low'}`, text: `${Math.round(s.score * s.questions.length)}/${s.questions.length}`, title: 'Picture-only quiz score' }) : '')))),
     tools('wide'));
 
   // Rendered twice: in the margin on wide screens, under the picture on phones.

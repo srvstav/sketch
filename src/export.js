@@ -73,7 +73,7 @@ export function deckFromJson(text, clean) {
       ...pic(i),
       caption: str(i.caption),
       hook: str(i.hook),
-      score: Number(i.score) || 0,
+      score: i.score == null ? null : Number(i.score) || 0, // null = never checked
       rounds: [],
     })),
     recall: {},
