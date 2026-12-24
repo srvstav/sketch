@@ -29,6 +29,12 @@ test('json round-trip drops recall history and re-cleans pictures', () => {
   assert.throws(() => deckFromJson('{"x":1}', clean), /Not an sketch deck/);
 });
 
+test('a picture that was never checked stays unscored after a round-trip', () => {
+  const unchecked = { ...deck, ideas: [{ ...deck.ideas[0], score: null }] };
+  assert.equal(deckFromJson(deckToJson(unchecked), clean).ideas[0].score, null);
+  assert.equal(deckFromJson(deckToJson(deck), clean).ideas[0].score, 1);
+});
+
 test('slug', () => {
   assert.equal(slug('The Krebs Cycle!'), 'the-krebs-cycle');
   assert.equal(slug(''), 'sketch');

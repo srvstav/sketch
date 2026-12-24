@@ -24,7 +24,7 @@
   <!-- the mitochondrion -->
   <ellipse cx="800" cy="360" rx="330" ry="180" fill="#2F855A" fill-opacity="0.10" stroke="#1B1A17" stroke-width="4"/>
   <path d="M520 360 q 40 -90 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0" fill="none" stroke="#D69E2E" stroke-width="6"/>
-  <text x="800" y="210" font-size="20" text-anchor="middle" fill="#2F855A" font-weight="700">the mitochondrion (the power plant)</text>
+  <text x="800" y="166" font-size="20" text-anchor="middle" fill="#2F855A" font-weight="700">the mitochondrion (the power plant)</text>
 
   <!-- road from shed to plant -->
   <path d="M390 470 C 450 470, 470 420, 520 400" stroke="#1B1A17" stroke-width="4" fill="none" marker-end="url(#arr)"/>
@@ -34,17 +34,17 @@
   <circle cx="650" cy="300" r="44" fill="#D69E2E" fill-opacity="0.3" stroke="#1B1A17" stroke-width="3"/>
   <path d="M694 300 A44 44 0 0 1 650 344" fill="none" stroke="#1B1A17" stroke-width="3" marker-end="url(#arr)"/>
   <text x="650" y="314" font-size="36" font-weight="800" text-anchor="middle" fill="#E4472B">2</text>
-  <text x="650" y="255" font-size="24" font-weight="700" text-anchor="middle" fill="#1B1A17" data-recall="true">Krebs cycle</text>
+  <text x="650" y="246" font-size="22" font-weight="700" text-anchor="middle" fill="#1B1A17" data-recall="true">Krebs cycle</text>
 
   <!-- 3 dam + turbine -->
   <rect x="860" y="270" width="160" height="60" fill="#D69E2E" fill-opacity="0.35" stroke="#1B1A17" stroke-width="3"/>
   <circle cx="990" cy="300" r="22" fill="#2F855A" stroke="#1B1A17" stroke-width="3"/>
   <text x="900" y="312" font-size="36" font-weight="800" text-anchor="middle" fill="#E4472B">3</text>
-  <text x="940" y="255" font-size="24" font-weight="700" text-anchor="middle" fill="#1B1A17" data-recall="true">Electron transport</text>
+  <text x="918" y="246" font-size="22" font-weight="700" text-anchor="middle" fill="#1B1A17" data-recall="true">Electron transport</text>
   <path d="M700 300 L850 300" stroke="#6B46C1" stroke-width="4" stroke-dasharray="6 6" marker-end="url(#arr)"/>
   <text x="775" y="430" font-size="18" text-anchor="middle" fill="#6B46C1">NADH and FADH₂ carry electrons from 1 and 2 to 3</text>
-  <path d="M1020 330 L1080 420" stroke="#1B1A17" stroke-width="4" marker-end="url(#arr)"/>
-  <text x="1060" y="456" font-size="30" font-weight="800" text-anchor="middle" fill="#1B1A17">~30–32 ATP</text>
+  <path d="M1020 330 L1076 510" stroke="#1B1A17" stroke-width="4" marker-end="url(#arr)"/>
+  <text x="1070" y="548" font-size="30" font-weight="800" text-anchor="middle" fill="#1B1A17">~30–32 ATP</text>
 
   <!-- 4 fork: no oxygen -->
   <path d="M300 620 C 300 680, 360 700, 440 700" stroke="#E4472B" stroke-width="4" fill="none" marker-end="url(#arr)"/>
