@@ -1,13 +1,18 @@
 # sketch
 
-**Paste your notes and get study cards made only from your own sentences. Then sketch hides the key terms and you fill them in.**
+**Open it and start: 8,500 study cards in seven subjects are already there. Paste your own notes and they become cards too.**
 
 **[Open sketch](https://srvstav.github.io/sketch/)** · free, no account, nothing to set up
 
-![Recall practice in sketch: cards about glycolysis with three key terms hidden and blanks to fill in](docs/recall.png)
+![The opening screen of sketch: seven subjects to pick from and a biology card asking what a definition is called](docs/home.png)
 
-- **Nothing is made up.** No AI writes the cards. Every sentence is copied from your notes, then checked letter by
-  letter against them. If your notes have a mistake, the cards have it too.
+![Practising with your own notes: cards about glycolysis with three key terms hidden and blanks to fill in](docs/recall.png)
+
+- **Ready when you arrive.** Biology, anatomy, chemistry, psychology, economics, sociology and US history, with
+  definitions copied word for word from [OpenStax](https://openstax.org) textbooks. Each card links to its page.
+- **Your notes, one step.** Paste text or drop a PDF anywhere on the page.
+- **Nothing is made up.** No AI writes the cards. Your sentences are copied, then checked letter by letter against your
+  notes. If your notes have a mistake, the cards have it too.
 - **Nothing goes missing quietly.** Tables, code, and maths a PDF can't pass on are left out, and sketch lists them.
 - **Close is not correct.** *Hypotonic* is not accepted for *hypertonic*, or 1915 for 1914. If your answer isn't the
   same, sketch shows both and you decide.
@@ -17,7 +22,7 @@
 sketch is new and hasn't been tested with a class yet. If you try it on real notes,
 [tell me what was confusing](https://github.com/srvstav/sketch/issues).
 
-## From your notes (the default)
+## From your notes
 
 `src/notes.js` splits notes at headings and bullets and lays each point out as a card. Some rules it follows:
 
@@ -60,8 +65,8 @@ npm install         # dev tools only: tests, e2e, CLI
 npm run serve       # → http://localhost:8080
 ```
 
-No build step. To host it, put the repo on any static host (GitHub Pages works). *Open example* runs the
-same code on `examples/cellular-respiration/notes.md`.
+No build step. To host it, put the repo on any static host (GitHub Pages works). *See an example made
+from notes* runs the same code on `examples/cellular-respiration/notes.md`.
 
 ## Measure it
 
@@ -83,6 +88,8 @@ recall test.
 ```
 index.html, styles.css   the app shell
 src/notes.js             notes → cards, no AI: parse, pick key terms, lay out, check against the notes
+src/ready.js             the opening card: pick a subject, what to ask next, progress
+ready/*.json             textbook definitions, built by scripts/textbooks.mjs
 src/pdf-text.js          text from a PDF, with powers, tables and fractions handled
 src/prompts.js           system prompt, shape library, drawing rules, JSON schemas  ← the part to tune
 src/pipeline.js          map → draw → check → redraw, per idea in parallel (model injected; no DOM)
@@ -95,7 +102,7 @@ src/recall.js            which labels to hide, local answer grading
 src/app.js               UI (home / run / deck)
 src/files.js store.js render.js export.js   browser I/O
 scripts/sketch.js          CLI + eval harness     scripts/e2e.mjs   browser test
-examples/                notes behind "Open example", an older hand-drawn deck, summary and quiz for the recall test
+examples/                notes behind the example, an older hand-drawn deck, summary and quiz for the recall test
 ```
 
 ## Gemini free tier
@@ -114,4 +121,10 @@ examples/                notes behind "Open example", an older hand-drawn deck, 
 
 ## Licence
 
-[MIT](LICENSE)
+The code is [MIT](LICENSE).
+
+The definitions in `ready/` are from OpenStax textbooks (Biology 2e, Anatomy and Physiology 2e, Chemistry 2e,
+Psychology 2e, Principles of Economics 3e, Introduction to Sociology 3e, U.S. History), © Rice University, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each file names the exact edition it came from. Newer editions
+have a non-commercial licence and are not used. The wording is unchanged; entries with formulas, pictures or links are
+left out. Access for free at openstax.org. OpenStax does not endorse sketch.

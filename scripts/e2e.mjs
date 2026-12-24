@@ -85,7 +85,33 @@ await step('1-home', () => page.goto(base, { waitUntil: 'networkidle' }));
 // The normal page never asks for, or mentions, a key or settings.
 const noKey = async (where) => { const t = await page.locator('body').innerText(); if (/\bkey\b(?! (?:terms|facts))|settings|\bAPI\b|Draw with AI|Gemini|OpenAI/i.test(t)) problems.push(`${where} mentions a key: ${/.{0,30}(?:\bkey\b(?! (?:terms|facts))|settings|API|Draw with AI|Gemini|OpenAI).{0,30}/i.exec(t)?.[0]}`); };
 await noKey('home');
-await step('2-example', async () => { await page.getByText("Open example").click(); await page.getByRole('heading', { name: /Cellular respiration/ }).waitFor(); });
+await step('1b-ready-card', async () => {
+  // Useful with nothing added: a card is there, it hides its answer, and marking it moves on.
+  const first = await page.locator('.flash .meaning').textContent();
+  if (await page.locator('.flash .term').textContent()) problems.push('the answer shows before it is asked for');
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  if (!(await page.locator('.flash .term').textContent())) problems.push('no answer shown');
+  await page.screenshot({ path: join(out, '1b-answer.png') });
+  await page.getByRole('button', { name: 'I knew it' }).click();
+  if (await page.locator('.flash .meaning').textContent() === first) problems.push('the same card came straight back');
+  if (!/^1 of/.test(await page.locator('.under span').textContent())) problems.push('progress was not counted');
+  await page.getByRole('button', { name: 'Chemistry' }).click();
+  await page.locator('.credit', { hasText: 'Chemistry 2e' }).waitFor();
+  await page.reload({ waitUntil: 'networkidle' });
+  if (!(await page.locator('.credit').textContent()).includes('Chemistry 2e')) problems.push('the chosen subject was forgotten');
+});
+await step('1c-ready-chapter', async () => {
+  await page.getByText('See the whole chapter').click();
+  await page.getByText('Copied word for word').waitFor();
+  await noKey('ready deck');
+  await page.locator('[data-go=home]').click();
+});
+await step('1d-paste-anywhere', async () => {
+  await page.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', '# Osmosis\nWater moves through a partially permeable membrane.\nIt needs no energy.'); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true })); });
+  await page.getByText('Copied from your notes.').waitFor();
+  await page.locator('[data-go=home]').click();
+});
+await step('2-example', async () => { await page.getByText('See an example made from notes').click(); await page.getByRole('heading', { name: /Cellular respiration/ }).waitFor(); });
 await step('3-example-idea', async () => { await page.keyboard.press('ArrowRight'); await page.getByRole('heading', { name: /Glycolysis/ }).waitFor(); });
 await step('4-recall', async () => { await page.keyboard.press('2'); await page.getByRole('button', { name: 'Check' }).waitFor(); });
 await step('5-recall-checked', async () => {
@@ -124,7 +150,7 @@ await noKey('before 6c-notes-no-key');
 await step('6c-notes-no-key', async () => {
   await page.locator('[data-go=home]').click();
   await page.getByLabel('Paste notes').fill('# Osmosis\n- Water moves through a **partially permeable** membrane.\n- It does not need energy.\n\n| a | b |\n');
-  await page.getByRole('button', { name: 'Make pictures' }).click();
+  await page.getByRole('button', { name: 'Make cards' }).click();
   await page.getByText('Copied from your notes.').waitFor();
   if (!(await page.getByText('1 thing was left out of this deck').count())) problems.push('a left-out table row was not reported');
 });
@@ -136,18 +162,23 @@ await step('6d-pdf-no-key', async () => {
   await maker.close();
   await page.locator('[data-go=home]').click();
   await page.locator('input[type=file]').first().setInputFiles({ name: 'lecture.pdf', mimeType: 'application/pdf', buffer });
-  const box = page.getByLabel('Text of lecture.pdf');
-  await box.waitFor({ state: 'attached', timeout: 30000 });
-  console.log(`   pdf text: ${JSON.stringify(await box.inputValue())}`);
-  await page.getByText('Check the text').click();
-  await page.screenshot({ path: join(out, '6d-pdf-text.png') });
-  await page.getByRole('button', { name: 'Make pictures' }).click();
+  // Dropping the file is enough: no button.
   await page.getByRole('heading', { name: /Membrane transport/ }).waitFor();
   const core = await page.evaluate(() => JSON.parse(localStorage.getItem('sketch:decks:v1'))[0].ideas.map((i) => i.core).join(' '));
   for (const want of ['CO₂ or ATP', 'about 10⁻⁹ m', 'Hypertonic: cells do not swell', 'prothrombin → thrombin → fibrin']) if (!core.includes(want)) problems.push(`pdf lost: ${want}`);
   if (/Mean speed|Warfarin/.test(core)) problems.push('pdf: a fraction or a table row was shown as if it were a sentence');
   const left = await page.evaluate(() => JSON.parse(localStorage.getItem('sketch:decks:v1'))[0].coverage.left.join(' '));
   if (!/Mean speed/.test(left) || !/Warfarin/.test(left)) problems.push(`pdf: left out without saying so: ${left}`);
+  await page.getByRole('button', { name: 'Correct the text' }).click();
+  const box = page.getByLabel('Paste notes');
+  const text = await box.inputValue();
+  console.log(`   pdf text: ${JSON.stringify(text)}`);
+  await box.fill(text.replace('Warfarin ⍰', 'Warfarin dose'));
+  await page.screenshot({ path: join(out, '6d-correct.png') });
+  await page.getByRole('button', { name: 'Make cards' }).click();
+  await page.getByText('Copied from your notes.').waitFor();
+  const now = await page.evaluate(() => JSON.parse(localStorage.getItem('sketch:decks:v1')).filter((d) => d.subject === 'Your notes' && d.title === 'Membrane transport').map((d) => d.ideas.map((i) => i.core).join(' ')));
+  if (now.length !== 1 || !now[0].includes('Warfarin dose')) problems.push(`correcting the text: ${now.length} decks`);
 });
 await noKey('pdf deck');
 if (sent.length) problems.push(`notes mode sent something: ${sent}`);
@@ -236,7 +267,8 @@ const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
 m.on('pageerror', (e) => problems.push(`mobile pageerror: ${e.message}`));
 await m.goto(base, { waitUntil: 'networkidle' });
 await m.screenshot({ path: join(out, '13-mobile-home.png'), fullPage: true });
-await m.getByText("Open example").click();
+if (await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push('mobile home: wider than the screen');
+await m.getByText('See an example made from notes').click();
 await m.getByRole('heading', { name: /Cellular respiration/ }).waitFor();
 await m.screenshot({ path: join(out, '14-mobile-deck.png'), fullPage: true });
 const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

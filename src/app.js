@@ -7,6 +7,7 @@ import { pickBlanks, localGrade, recordResult, termsMentioned, dueByPicture } fr
 import { RECALL_SCHEMA, recallTask, EXPLAIN_SCHEMA, explainTask } from './prompts.js';
 import { readFiles } from './files.js';
 import { deckFromNotes } from './notes.js';
+import { readyCard } from './ready.js';
 import * as store from './store.js';
 import { svgUrl, rasterize, download, pngBlob, findLayoutIssues } from './render.js';
 import { deckToHtml, deckToJson, deckFromJson, slug } from './export.js';
@@ -138,7 +139,7 @@ function renderHome() {
     try {
       if ([...list].some((f) => /\.pdf$/i.test(f.name))) toast('Reading the PDF on your device…', 2500);
       state.sources.push(...(await readFiles(list)));
-      drawChips();
+      if (AI) drawChips(); else if (!startFromNotes()) drawChips();
     } catch (err) { toast(err.message); }
   }
 
@@ -148,15 +149,17 @@ function renderHome() {
     ondragleave: () => drop.classList.remove('over'),
     ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); },
   },
-  h('h1', { class: 'big', text: 'Add your notes' }),
-  h('p', { class: 'small', text: 'Paste them, or drop a PDF or text file. They stay on your device.' }),
+  h('h2', { class: 'big', text: 'Use your own notes' }),
+  h('p', { class: 'small', text: 'Paste them here, or drop a PDF anywhere on this page. Your own sentences become cards. Nothing is uploaded.' }),
   h('button', { class: 'ghost', type: 'button', text: 'Choose files', onclick: () => fileInput.click() }),
   fileInput,
   chips,
-  h('textarea', { placeholder: 'Or paste notes', 'aria-label': 'Paste notes', oninput: (e) => { state.pasted = e.target.value; } }),
+  h('textarea', { placeholder: 'Paste notes', 'aria-label': 'Paste notes',
+    oninput: (e) => { state.pasted = e.target.value; },
+    // Pasting is enough. Typing still has the button.
+    onpaste: (e) => { const box = e.target; if (!AI && !box.value) setTimeout(() => { if (box.value.trim().length >= 40) startFromNotes(); }); } }),
   h('div', { class: 'go' },
-    h('button', { class: 'primary', text: 'Make pictures', onclick: startFromNotes }),
-    h('span', { class: 'muted', text: 'Instant and free. Every sentence is copied from your notes, not written by AI.' })),
+    h('button', { class: 'primary', text: 'Make cards', onclick: startFromNotes })),
   !AI ? '' : h('details', { class: 'ai', open: true },
     h('summary', { text: 'Draw with AI instead' }),
     h('p', { class: 'small', text: 'AI rewords your notes and picks a shape for each idea. It can get facts wrong, takes a few minutes and needs your own key.' }),
@@ -178,24 +181,36 @@ function renderHome() {
         dueLabels(d) ? h('button', { class: 'due', text: `Review ${dueLabels(d)}`, title: 'Labels due for review today', onclick: () => openDeck(d, { review: true }) }) : '',
         h('button', { class: 'del', text: 'delete', 'aria-label': `Delete ${d.title}`, onclick: () => { if (confirm(`Delete “${d.title}”?`)) { store.deleteDeck(d.id); renderHome(); } } }))))
       : h('p', { class: 'empty', text: 'No decks yet.' }),
-    h('p', {}, h('button', { class: 'linkish', text: 'Open example: cellular respiration', onclick: openExample })),
-    h('p', {}, h('button', { class: 'linkish', text: 'Import a deck file', onclick: () => importInput.click() }), importInput),
-    h('h2', { text: 'How it works' }),
-    h('div', { class: 'how' },
-      h('p', { text: 'Copies your sentences onto cards, one picture per heading. Nothing is reworded or added.' }),
-      h('p', { text: 'Checks every card against your notes, and lists anything it left out.' }),
-      h('p', { text: 'Recall: key terms are hidden and you fill them in. Terms you miss come back first.' }),
-      h('p', { text: 'Questions: your own sentences with a gap to fill.' }),
-      h('p', { text: 'Explain: say or type the idea in your own words; see which key facts you left out.' })));
-
+    h('p', {}, h('button', { class: 'linkish', text: 'See an example made from notes', onclick: openExample })),
+    h('p', {}, h('button', { class: 'linkish', text: 'Import a deck file', onclick: () => importInput.click() }), importInput));
   mount(h('section', { class: 'home' },
-    drop,
-    library));
+    readyCard({ h, openChapter }),
+    h('div', { class: 'own' }, drop, library)));
+  dropped = addFiles;
+}
+
+// Files dropped or text pasted anywhere on the opening screen count, not only in the box.
+let dropped = null;
+const onHome = () => !state.deck && !state.controller && Boolean($('.home'));
+document.addEventListener('dragover', (e) => { if (onHome()) e.preventDefault(); });
+document.addEventListener('drop', (e) => { if (onHome() && !e.defaultPrevented && e.dataTransfer.files.length) { e.preventDefault(); dropped(e.dataTransfer.files); } });
+document.addEventListener('paste', (e) => {
+  if (AI || !onHome() || e.target.closest?.('input, textarea, select')) return;
+  if (e.clipboardData.files.length) return dropped(e.clipboardData.files);
+  const text = e.clipboardData.getData('text/plain');
+  if (text.trim().length >= 40) { state.pasted = text; startFromNotes(); }
+});
+
+/** A ready-made chapter as a deck. Same id each time, so its review progress is kept. */
+function openChapter(notes, from) {
+  const id = `ready-${from.url}`;
+  openDeck({ ...deckFromNotes(notes, { clean, DOMParser, measure, width: paper(), name: from.name }), id, from, recall: store.loadDecks().find((d) => d.id === id)?.recall ?? {} });
 }
 
 const dueLabels = (d) => dueByPicture(d).reduce((n, p) => n + p.due, 0);
 
 const avgScore = (d) => {
+  if (d.from) return d.from.name;
   if (d.made === 'notes') return d.imported ? 'shared deck' : 'from your notes';
   const s = d.ideas.filter((i) => i.svg && i.questions?.length && i.score != null);
   return s.length ? `${Math.round((s.reduce((n, i) => n + i.score, 0) / s.length) * 100)}% checked` : 'shared deck';
@@ -225,20 +240,32 @@ const whyNot = (s) => s.problem ?? (s.kind === 'image' ? 'is a picture, so there
 
 function startFromNotes() {
   const sources = [...state.sources, ...(state.pasted.trim() ? [{ kind: 'text', name: 'Your notes', data: state.pasted }] : [])];
-  if (!sources.length) return toast('Paste your notes or drop a file first.');
+  if (!sources.length) { toast('Paste your notes or drop a file first.'); return false; }
   const usable = sources.filter((s) => textOf(s)?.trim());
   const skipped = sources.filter((s) => !textOf(s)?.trim()).map((s) => `${s.name} (${textOf(s) == null ? whyNot(s) : 'is empty'})`);
-  if (!usable.length) return toast(`Nothing to copy: ${skipped.join('; ')}.`, 9000);
+  if (!usable.length) { toast(`Nothing to copy: ${skipped.join('; ')}.`, 9000); return false; }
   const deck = deckFromNotes(usable.map(textOf).join('\n\n'), { clean, DOMParser, measure, width: paper(), name: usable.length === 1 ? usable[0].name : `${usable.length} files` });
   deck.coverage.left.push(...skipped);
   for (const p of usable.filter((x) => x.kind === 'pdf')) {
     deck.coverage.left.push(`Any figures, photos or handwriting in ${p.name}`);
     if (p.emptyPages?.length) deck.coverage.left.push(`${p.name}, page ${p.emptyPages.join(', ')}: no text on it`);
   }
-  if (!deck.ideas.length) return toast('There were no sentences to copy. Paste some notes as plain text.', 8000);
+  if (!deck.ideas.length) { toast('There were no sentences to copy. Paste some notes as plain text.', 8000); return false; }
+  if (state.redo) store.deleteDeck(state.redo); // the corrected text replaces the deck it came from
+  state.redo = null;
+  state.made = { id: deck.id, text: usable.map(textOf).join('\n\n') };
   if (!store.saveDeck(deck)) toast('This browser wouldn’t save the deck — use Export to keep it.');
   state.sources = []; state.pasted = ''; state.focus = '';
   openDeck(deck);
+  return true;
+}
+
+/** Back to the text of the deck just made, to correct what a PDF garbled. */
+function fixText() {
+  state.pasted = state.made.text; state.redo = state.made.id; state.deck = null;
+  renderHome();
+  const box = app.querySelector('textarea[aria-label="Paste notes"]');
+  box.rows = 16; box.focus(); box.setSelectionRange(0, 0); box.scrollIntoView({ block: 'center' });
 }
 
 // ── run ──
@@ -412,13 +439,16 @@ function notesView(s) {
   return h('div', {},
     picture(s.svg, `${s.title}. ${s.core}`),
     c ? h('div', { class: 'proof' },
-      h('p', {}, h('b', { text: 'Copied from your notes. ' }), 'No AI wrote any of this. If your notes have a mistake, the picture has it too.'),
-      h('details', {}, h('summary', { text: 'Compare with your notes' }), h('pre', { text: s.source })),
+      state.deck.from
+        ? h('p', {}, h('b', { text: 'Copied word for word ' }), 'from ', h('a', { href: state.deck.from.url, target: '_blank', rel: 'noopener noreferrer', text: state.deck.from.name }), ', CC BY 4.0. No AI wrote any of this.')
+        : [h('p', {}, h('b', { text: 'Copied from your notes. ' }), 'No AI wrote any of this. If your notes have a mistake, the picture has it too.'),
+          h('details', {}, h('summary', { text: 'Compare with your notes' }), h('pre', { text: s.source }))],
       c.left.length
         ? h('details', { class: 'left' }, h('summary', { text: `${c.left.length} ${c.left.length === 1 ? 'thing was' : 'things were'} left out of this deck` }),
-          h('p', { class: 'muted', text: 'Tables, code and anything that couldn’t be copied exactly. Study these from your notes.' }),
+          h('p', { class: 'muted', text: 'Tables, formulas, code and anything that couldn’t be copied exactly. Study these from your notes, or correct the text: remove any ⍰ and fix what’s before it.' }),
           h('ul', {}, c.left.map((l) => h('li', { text: l }))))
-        : h('p', { class: 'muted', text: `Nothing was left out: all ${c.used} points are in this deck.` })) : '');
+        : h('p', { class: 'muted', text: `Nothing was left out: all ${c.used} points are in this deck.` }),
+      state.made?.id === state.deck.id ? h('p', {}, h('button', { class: 'linkish', text: 'Correct the text', onclick: fixText })) : '') : '');
 }
 
 function recallView(s) {

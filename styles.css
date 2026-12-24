@@ -77,10 +77,29 @@ a { color: inherit; text-decoration-color: var(--color-pink-strong); text-decora
 .linkish:hover { background: var(--color-pink); }
 
 /* ── home ────────────────────────────────────────── */
-.home {
-  display: grid; grid-template-columns: minmax(0, 1fr) var(--margin-w);
-  gap: 48px; padding: 48px 48px 80px; max-width: 1360px; margin: 0 auto;
-}
+.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 56px; padding: 32px 48px 80px; max-width: 1180px; margin: 0 auto; }
+.own { display: grid; grid-template-columns: minmax(0, 1fr) var(--margin-w); gap: 48px; }
+
+/* the card that is already there when the page opens */
+.ready { min-height: 520px; }
+.subjects { display: flex; flex-wrap: wrap; gap: 8px; }
+.subject { all: unset; box-sizing: border-box; cursor: pointer; padding: 10px 18px; min-height: 44px; border-radius: 999px; border: 2px solid var(--color-sky); background: var(--color-sheet); font-weight: 500; }
+.subject:hover { background: var(--color-sky); }
+.subject[aria-pressed=true] { background: var(--color-sky); border-color: var(--color-sky-strong); font-weight: 700; }
+.subject:focus-visible { outline: 3px solid var(--color-pink-strong); outline-offset: 2px; }
+.chapter { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--color-muted); }
+.chapter select { font: inherit; color: var(--color-ink); min-width: 0; max-width: 100%; min-height: 44px; padding: 8px 12px; border: 2px solid var(--color-rule); border-radius: 12px; background: var(--color-sheet); }
+.flash { background: #FBF7EE; border: 3px solid var(--color-ink); border-radius: 20px; box-shadow: 10px 10px 0 var(--color-yellow); padding: 36px 40px; min-height: 340px; display: flex; flex-direction: column; }
+.flash h1 { font: 700 20px/1.2 var(--font-body); color: var(--color-muted); margin: 0 0 14px; }
+.flash .meaning { font-size: clamp(22px, 2.6vw, 32px); line-height: 1.35; margin: 0 0 24px; max-width: 34em; overflow-wrap: break-word; }
+.flash .term { margin: auto 0 24px; align-self: flex-start; min-width: 220px; min-height: 60px; box-sizing: border-box; padding: 10px 18px; border-radius: 12px; background: #FFE27A; font: 700 clamp(26px, 3vw, 36px)/1.15 var(--font-display); overflow-wrap: anywhere; }
+.flash .covered { cursor: pointer; }
+.flash .acts { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.flash .acts button { min-height: 50px; }
+.flash .acts .ghost { padding: 11px 24px; }
+.under { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 26px 0 8px; }
+.credit { color: var(--color-muted); font-size: 14px; margin: 0; }
+.credit a, .proof a { color: inherit; }
 .drop {
   position: relative; background: var(--color-sheet);
   border: 3px dashed var(--color-sky-strong); border-radius: 18px; padding: 32px;
@@ -88,7 +107,7 @@ a { color: inherit; text-decoration-color: var(--color-pink-strong); text-decora
   transition: border-color .15s ease, transform .15s ease, background .15s ease;
 }
 .drop.over { border-color: var(--color-pink-strong); background: var(--color-pink); transform: rotate(-0.4deg) scale(1.005); }
-.drop .big { font: 700 44px/1.05 var(--font-display); margin: 0 0 8px; }
+.drop .big { font: 700 34px/1.05 var(--font-display); margin: 0 0 8px; }
 .drop .big::after { content: ''; display: block; width: 160px; height: 10px; margin-top: 8px; border-radius: 6px; background: var(--color-green); }
 .drop .small { color: var(--color-muted); font-size: 15px; margin: 0 0 20px; }
 .drop textarea {
@@ -319,7 +338,13 @@ dialog::backdrop { background: rgb(31 42 68 / .35); }
 
 /* ── small screens ───────────────────────────────── */
 @media (max-width: 900px) {
-  .home { grid-template-columns: 1fr; padding: 24px 16px 64px; gap: 36px; }
+  .home { padding: 16px 16px 64px; gap: 40px; }
+  .own { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .flash { padding: 24px 20px; min-height: 330px; box-shadow: 6px 6px 0 var(--color-yellow); }
+  .subjects { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 4px 16px; scrollbar-width: none; }
+  .subject { flex: none; }
+  .chapter span { display: none; }
+  .chapter select { width: 100%; }
   .drop { padding: 22px 18px; box-shadow: 6px 6px 0 var(--color-yellow); }
   .drop .big { font-size: 34px; }
   .deck { grid-template-columns: 1fr; }
