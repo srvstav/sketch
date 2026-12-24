@@ -16,6 +16,8 @@ const dom = { DOMParser };
 const clean = (s) => cleanSvg(s, dom);
 const ruler = document.createElement('canvas').getContext('2d');
 const measure = (text, size, bold) => { ruler.font = `${bold ? 700 : 400} ${size}px "Avenir Next", "Helvetica Neue", Arial, sans-serif`; return ruler.measureText(text).width; };
+// Drawing with AI needs a key, so it lives at ?ai. Everyone else never meets a key, a setting or a model.
+const AI = new URLSearchParams(window.location.search).has('ai');
 const paper = () => (window.innerWidth < 640 ? 560 : 900);
 const $ = (sel) => document.querySelector(sel);
 const app = $('#app');
@@ -94,6 +96,7 @@ function openSettings() {
 
 let sdk;
 async function getModel({ prompt = true } = {}) {
+  if (!AI) return null;
   let key = store.loadKey();
   if (!key) {
     if (!prompt) return null;
@@ -118,7 +121,7 @@ function countTokens(u) {
 
 // ── home ──
 function renderHome() {
-  const fileInput = h('input', { type: 'file', multiple: true, accept: '.pdf,.txt,.md,.markdown,.csv,.tex,image/png,image/jpeg,image/webp,image/gif', hidden: true, onchange: (e) => addFiles(e.target.files) });
+  const fileInput = h('input', { type: 'file', multiple: true, accept: AI ? '.pdf,.txt,.md,.markdown,.csv,.tex,image/png,image/jpeg,image/webp,image/gif' : '.pdf,.txt,.md,.markdown', hidden: true, onchange: (e) => addFiles(e.target.files) });
   const chips = h('div', { class: 'sources' });
   // Text read from a PDF is shown and can be corrected: the pictures copy it word for word.
   const drawChips = () => chips.replaceChildren(...state.sources.map((s, i) => {
@@ -128,7 +131,7 @@ function renderHome() {
     const hint = s.text?.includes('⍰') ? h('small', { text: 'Lines marked ⍰ held a fraction or root that a PDF can’t pass on. They are left out unless you fix them here.' }) : '';
     return h('div', { class: 'source' },
       h('span', { class: `chip ${text == null ? 'off' : ''}` }, s.name, h('button', { 'aria-label': `Remove ${s.name}`, text: '×', onclick: () => { state.sources.splice(i, 1); drawChips(); } })),
-      text == null ? h('small', { text: `This file ${whyNot(s)}. Paste its text instead, or use AI.` }) : h('details', {},
+      text == null ? h('small', { text: `This file ${whyNot(s)}. Paste its text instead.` }) : h('details', {},
         h('summary', { text: s.emptyPages?.length ? `Check the text (no text on page ${s.emptyPages.join(', ')})` : 'Check the text' }), box), hint);
   }));
   async function addFiles(list) {
@@ -154,13 +157,13 @@ function renderHome() {
   h('div', { class: 'go' },
     h('button', { class: 'primary', text: 'Make pictures', onclick: startFromNotes }),
     h('span', { class: 'muted', text: 'Instant and free. Every sentence is copied from your notes, not written by AI.' })),
-  h('details', { class: 'ai' },
+  !AI ? '' : h('details', { class: 'ai', open: true },
     h('summary', { text: 'Draw with AI instead' }),
     h('p', { class: 'small', text: 'AI rewords your notes and picks a shape for each idea. It can get facts wrong, takes a few minutes and needs your own key.' }),
     h('input', { type: 'text', placeholder: 'Exam topic (optional), e.g. BIO 101 midterm, chapters 4–5', 'aria-label': 'Exam focus', oninput: (e) => { state.focus = e.target.value; } }),
     h('button', { class: 'ghost', text: 'Draw with AI', onclick: start })));
   drop.querySelector('textarea[aria-label="Paste notes"]').value = state.pasted;
-  drop.querySelector('input[type=text]').value = state.focus;
+  if (AI) drop.querySelector('input[type=text]').value = state.focus;
   drawChips();
 
   const decks = store.loadDecks();
@@ -193,6 +196,7 @@ function renderHome() {
 const dueLabels = (d) => dueByPicture(d).reduce((n, p) => n + p.due, 0);
 
 const avgScore = (d) => {
+  if (d.made === 'notes') return d.imported ? 'shared deck' : 'from your notes';
   const s = d.ideas.filter((i) => i.svg && i.questions?.length && i.score != null);
   return s.length ? `${Math.round((s.reduce((n, i) => n + i.score, 0) / s.length) * 100)}% checked` : 'shared deck';
 };
@@ -603,6 +607,7 @@ async function exportPng(s) {
 }
 
 // ── global wiring ──
+$('#open-settings').hidden = !AI;
 $('#open-settings').addEventListener('click', openSettings);
 document.querySelector('[data-go=home]').addEventListener('click', () => { if (!state.controller) { state.deck = null; renderHome(); } });
 document.addEventListener('keydown', (e) => {
