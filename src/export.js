@@ -58,6 +58,7 @@ export function deckFromJson(text, clean) {
     focus: str(d.focus),
     sourceNames: (d.sourceNames ?? []).map(str),
     model: str(d.model),
+    made: d.made === 'notes' ? 'notes' : '', // no `coverage`: a file from someone else can't promise it matches your notes
     passAt: Number(d.passAt) || 0.8,
     links: (d.links ?? []).map((l) => ({ from: str(l.from), to: str(l.to), label: str(l.label) })),
     overview: d.overview?.svg ? { ...pic(d.overview), caption: str(d.overview.caption), hook: str(d.overview.hook) } : null,

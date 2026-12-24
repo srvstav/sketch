@@ -6,6 +6,7 @@ import { cleanSvg, blankOut, blankMark } from './svg.js';
 import { pickBlanks, localGrade, recordResult, termsMentioned, dueByPicture } from './recall.js';
 import { RECALL_SCHEMA, recallTask, EXPLAIN_SCHEMA, explainTask } from './prompts.js';
 import { readFiles } from './files.js';
+import { deckFromNotes } from './notes.js';
 import * as store from './store.js';
 import { svgUrl, rasterize, download, pngBlob, findLayoutIssues } from './render.js';
 import { deckToHtml, deckToJson, deckFromJson, slug } from './export.js';
@@ -13,6 +14,9 @@ import { deckToHtml, deckToJson, deckFromJson, slug } from './export.js';
 const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@0.130.0';
 const dom = { DOMParser };
 const clean = (s) => cleanSvg(s, dom);
+const ruler = document.createElement('canvas').getContext('2d');
+const measure = (text, size, bold) => { ruler.font = `${bold ? 700 : 400} ${size}px "Avenir Next", "Helvetica Neue", Arial, sans-serif`; return ruler.measureText(text).width; };
+const paper = () => (window.innerWidth < 640 ? 560 : 900);
 const $ = (sel) => document.querySelector(sel);
 const app = $('#app');
 
@@ -116,10 +120,20 @@ function countTokens(u) {
 function renderHome() {
   const fileInput = h('input', { type: 'file', multiple: true, accept: '.pdf,.txt,.md,.markdown,.csv,.tex,image/png,image/jpeg,image/webp,image/gif', hidden: true, onchange: (e) => addFiles(e.target.files) });
   const chips = h('div', { class: 'sources' });
-  const drawChips = () => chips.replaceChildren(...state.sources.map((s, i) =>
-    h('span', { class: 'chip' }, s.name, h('button', { 'aria-label': `Remove ${s.name}`, text: '×', onclick: () => { state.sources.splice(i, 1); drawChips(); } }))));
+  // Text read from a PDF is shown and can be corrected: the pictures copy it word for word.
+  const drawChips = () => chips.replaceChildren(...state.sources.map((s, i) => {
+    const text = textOf(s);
+    const box = text == null ? null : h('textarea', { 'aria-label': `Text of ${s.name}`, rows: 10, oninput: (e) => { if (s.kind === 'pdf') s.text = e.target.value; else s.data = e.target.value; } });
+    if (box) box.value = text;
+    const hint = s.text?.includes('⍰') ? h('small', { text: 'Lines marked ⍰ held a fraction or root that a PDF can’t pass on. They are left out unless you fix them here.' }) : '';
+    return h('div', { class: 'source' },
+      h('span', { class: `chip ${text == null ? 'off' : ''}` }, s.name, h('button', { 'aria-label': `Remove ${s.name}`, text: '×', onclick: () => { state.sources.splice(i, 1); drawChips(); } })),
+      text == null ? h('small', { text: `This file ${whyNot(s)}. Paste its text instead, or use AI.` }) : h('details', {},
+        h('summary', { text: s.emptyPages?.length ? `Check the text (no text on page ${s.emptyPages.join(', ')})` : 'Check the text' }), box), hint);
+  }));
   async function addFiles(list) {
     try {
+      if ([...list].some((f) => /\.pdf$/i.test(f.name))) toast('Reading the PDF on your device…', 2500);
       state.sources.push(...(await readFiles(list)));
       drawChips();
     } catch (err) { toast(err.message); }
@@ -131,17 +145,21 @@ function renderHome() {
     ondragleave: () => drop.classList.remove('over'),
     ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); },
   },
-  h('h1', { class: 'big', text: 'Add material' }),
-  h('p', { class: 'small', text: 'Drop PDFs, images or text files here. 5–50 pages works best.' }),
+  h('h1', { class: 'big', text: 'Add your notes' }),
+  h('p', { class: 'small', text: 'Paste them, or drop a PDF or text file. They stay on your device.' }),
   h('button', { class: 'ghost', type: 'button', text: 'Choose files', onclick: () => fileInput.click() }),
   fileInput,
   chips,
   h('textarea', { placeholder: 'Or paste notes', 'aria-label': 'Paste notes', oninput: (e) => { state.pasted = e.target.value; } }),
-  h('input', { type: 'text', placeholder: 'Exam topic (optional), e.g. BIO 101 midterm, chapters 4–5', 'aria-label': 'Exam focus', oninput: (e) => { state.focus = e.target.value; } }),
   h('div', { class: 'go' },
-    h('button', { class: 'primary', text: 'Make pictures', onclick: start }),
-    h('span', { class: 'muted', text: 'Takes 1–3 minutes. Longer on free Gemini.' })));
-  drop.querySelector('textarea').value = state.pasted;
+    h('button', { class: 'primary', text: 'Make pictures', onclick: startFromNotes }),
+    h('span', { class: 'muted', text: 'Instant and free. Every sentence is copied from your notes, not written by AI.' })),
+  h('details', { class: 'ai' },
+    h('summary', { text: 'Draw with AI instead' }),
+    h('p', { class: 'small', text: 'AI rewords your notes and picks a shape for each idea. It can get facts wrong, takes a few minutes and needs your own key.' }),
+    h('input', { type: 'text', placeholder: 'Exam topic (optional), e.g. BIO 101 midterm, chapters 4–5', 'aria-label': 'Exam focus', oninput: (e) => { state.focus = e.target.value; } }),
+    h('button', { class: 'ghost', text: 'Draw with AI', onclick: start })));
+  drop.querySelector('textarea[aria-label="Paste notes"]').value = state.pasted;
   drop.querySelector('input[type=text]').value = state.focus;
   drawChips();
 
@@ -161,10 +179,10 @@ function renderHome() {
     h('p', {}, h('button', { class: 'linkish', text: 'Import a deck file', onclick: () => importInput.click() }), importInput),
     h('h2', { text: 'How it works' }),
     h('div', { class: 'how' },
-      h('p', { text: 'Finds 3–8 core ideas in your material.' }),
-      h('p', { text: 'Draws each idea as a picture whose shape matches it: a process as a machine, a choice as a fork.' }),
-      h('p', { text: 'A second model answers 5 questions from the picture alone. Below 4/5, the picture is redrawn.' }),
-      h('p', { text: 'Recall: labels are hidden and you fill them in. Missed labels are hidden first next time.' }),
+      h('p', { text: 'Copies your sentences onto cards, one picture per heading. Nothing is reworded or added.' }),
+      h('p', { text: 'Checks every card against your notes, and lists anything it left out.' }),
+      h('p', { text: 'Recall: key terms are hidden and you fill them in. Terms you miss come back first.' }),
+      h('p', { text: 'Questions: your own sentences with a gap to fill.' }),
       h('p', { text: 'Explain: say or type the idea in your own words; see which key facts you left out.' })));
 
   mount(h('section', { class: 'home' },
@@ -181,10 +199,10 @@ const avgScore = (d) => {
 
 async function openExample() {
   try {
-    const res = await fetch('examples/cellular-respiration/deck.sketch.json');
+    const res = await fetch('examples/cellular-respiration/notes.md');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const deck = deckFromJson(await res.text(), clean);
-    openDeck({ ...deck, id: 'example-cellular-respiration', example: true });
+    // The same code that runs on a student's notes, so the example shows exactly what they will get.
+    openDeck({ ...deckFromNotes(await res.text(), { clean, DOMParser, measure, width: paper(), name: 'Example notes' }), id: 'example-cellular-respiration', example: true });
   } catch (err) { toast(`Couldn’t load the example: ${err.message}`); }
 }
 
@@ -195,6 +213,28 @@ async function importDeck(file) {
     if (!store.saveDeck(deck)) toast('Imported, but this browser wouldn’t save it.');
     openDeck(deck);
   } catch (err) { toast(`Couldn’t import: ${err.message}`); }
+}
+
+// ── from notes, no AI ──
+const textOf = (s) => (s.kind === 'pdf' ? s.text ?? null : s.kind === 'text' && !/\.(?:csv|tex|rtf|html?)$/i.test(s.name) ? s.data : null);
+const whyNot = (s) => s.problem ?? (s.kind === 'image' ? 'is a picture, so there is no text to copy' : 'has code mixed into the text');
+
+function startFromNotes() {
+  const sources = [...state.sources, ...(state.pasted.trim() ? [{ kind: 'text', name: 'Your notes', data: state.pasted }] : [])];
+  if (!sources.length) return toast('Paste your notes or drop a file first.');
+  const usable = sources.filter((s) => textOf(s)?.trim());
+  const skipped = sources.filter((s) => !textOf(s)?.trim()).map((s) => `${s.name} (${textOf(s) == null ? whyNot(s) : 'is empty'})`);
+  if (!usable.length) return toast(`Nothing to copy: ${skipped.join('; ')}.`, 9000);
+  const deck = deckFromNotes(usable.map(textOf).join('\n\n'), { clean, DOMParser, measure, width: paper(), name: usable.length === 1 ? usable[0].name : `${usable.length} files` });
+  deck.coverage.left.push(...skipped);
+  for (const p of usable.filter((x) => x.kind === 'pdf')) {
+    deck.coverage.left.push(`Any figures, photos or handwriting in ${p.name}`);
+    if (p.emptyPages?.length) deck.coverage.left.push(`${p.name}, page ${p.emptyPages.join(', ')}: no text on it`);
+  }
+  if (!deck.ideas.length) return toast('There were no sentences to copy. Paste some notes as plain text.', 8000);
+  if (!store.saveDeck(deck)) toast('This browser wouldn’t save the deck — use Export to keep it.');
+  state.sources = []; state.pasted = ''; state.focus = '';
+  openDeck(deck);
 }
 
 // ── run ──
@@ -309,8 +349,8 @@ function renderDeck() {
     h('h2', { text: 'Pictures' }),
     h('ol', { class: 'ideas' }, all.map((s, i) => h('li', {},
       h('button', { 'aria-current': i === state.index ? 'true' : 'false', onclick: () => go(i) },
-        h('span', { class: 'n', text: s.n }),
-        h('span', { class: 'nm' }, s.title, h('small', { text: s.error && !s.svg ? 'not drawn' : s.shape })),
+        s.shape === 'notes' ? '' : h('span', { class: 'n', text: s.n }), // notes often number their own headings
+        h('span', { class: 'nm' }, s.title, s.shape === 'notes' ? '' : h('small', { text: s.error && !s.svg ? 'not drawn' : s.shape })),
         s.questions?.length && s.svg && s.score != null ? h('span', { class: `score ${s.score >= (deck.passAt ?? 0.8) ? 'pass' : 'low'}`, text: `${Math.round(s.score * s.questions.length)}/${s.questions.length}`, title: 'Picture-only quiz score' }) : '')))),
     tools('wide'));
 
@@ -332,7 +372,7 @@ function renderDeck() {
 
   const stage = h('section', { class: 'stage' },
     h('div', { class: 'modes', role: 'tablist' }, tab('look', 'Look', '1'), tab('recall', 'Recall', '2'), cur.questions?.length ? [tab('quiz', 'Questions', '3'), tab('explain', 'Explain', '4')] : ''),
-    h('h1', {}, h('span', { class: 'n', text: cur.n }), cur.title),
+    h('h1', {}, cur.shape === 'notes' ? '' : h('span', { class: 'n', text: cur.n }), cur.title),
     body,
     tools('narrow'));
 
@@ -351,6 +391,7 @@ function lookView(s) {
       r.misses.length || r.issues?.length
         ? h('ul', {}, r.misses.map((m) => h('li', { class: 'miss', text: `${m.q} — ${m.note}` })), (r.issues ?? []).map((i) => h('li', { class: 'miss', text: `Layout: ${i}` })))
         : ' — all answered')))) : '';
+  if (s.shape === 'notes') return notesView(s);
   return h('div', {},
     picture(s.svg, `${s.title}, drawn as a ${s.shape}. ${s.caption ?? ''}`),
     h('div', { class: 'notes' },
@@ -360,6 +401,20 @@ function lookView(s) {
         s.hook ? h('p', {}, h('b', { text: 'Memory hook' }), s.hook) : '',
         s.recall?.length ? h('p', {}, h('b', { text: 'Terms to know' }), s.recall.join(' · ')) : '')),
     log);
+}
+
+function notesView(s) {
+  const c = state.deck.coverage;
+  return h('div', {},
+    picture(s.svg, `${s.title}. ${s.core}`),
+    c ? h('div', { class: 'proof' },
+      h('p', {}, h('b', { text: 'Copied from your notes. ' }), 'No AI wrote any of this. If your notes have a mistake, the picture has it too.'),
+      h('details', {}, h('summary', { text: 'Compare with your notes' }), h('pre', { text: s.source })),
+      c.left.length
+        ? h('details', { class: 'left' }, h('summary', { text: `${c.left.length} ${c.left.length === 1 ? 'thing was' : 'things were'} left out of this deck` }),
+          h('p', { class: 'muted', text: 'Tables, code and anything that couldn’t be copied exactly. Study these from your notes.' }),
+          h('ul', {}, c.left.map((l) => h('li', { text: l }))))
+        : h('p', { class: 'muted', text: `Nothing was left out: all ${c.used} points are in this deck.` })) : '');
 }
 
 function recallView(s) {
@@ -374,9 +429,14 @@ function recallView(s) {
   const form = h('form', { class: 'blanks', onsubmit: (e) => { e.preventDefault(); check(inputs.map((i) => i.value)); } },
     hide.map((idx, n) => [
       h('label', {}, h('span', { class: 'mark', text: blankMark(n) }), inputs[n]),
-      results ? h('div', { class: `result ${results[n].correct ? 'right' : 'wrong'}` },
-        results[n].correct ? `✓ ${s.recall[idx]}` : `✗ It’s “${s.recall[idx]}”`,
-        results[n].feedback ? h('small', { text: results[n].feedback }) : '') : '',
+      results?.[n].pending
+        ? h('div', { class: 'result close' }, `The answer is “${s.recall[idx]}”. Is yours the same?`,
+          h('span', { class: 'judge' },
+            h('button', { class: 'ghost', type: 'button', text: 'Same', 'aria-label': `Blank ${n + 1}: same answer`, onclick: () => settle(n, true) }),
+            h('button', { class: 'ghost', type: 'button', text: 'Different', 'aria-label': `Blank ${n + 1}: different answer`, onclick: () => settle(n, false) })))
+        : results ? h('div', { class: `result ${results[n].correct ? 'right' : 'wrong'}` },
+          results[n].correct ? `✓ ${s.recall[idx]}` : `✗ It’s “${s.recall[idx]}”`,
+          results[n].feedback ? h('small', { text: results[n].feedback }) : '') : '',
     ]),
     h('div', { class: 'actions' },
       results
@@ -385,7 +445,7 @@ function recallView(s) {
       h('button', { class: 'ghost', type: 'button', text: results ? 'Next picture →' : 'Show me', onclick: () => (results ? go(state.index + 1) : check(inputs.map(() => ''))) })));
   if (results) {
     const right = results.filter((r) => r.correct).length;
-    side.append(h('p', { class: 'tally', text: `${right}/${results.length}` }), h('p', { class: 'muted', text: right === results.length ? 'All correct.' : 'Missed labels are hidden first next time.' }));
+    side.append(h('p', { class: 'tally', text: `${right}/${results.length}` }), h('p', { class: 'muted', text: right === results.length ? 'All correct.' : results.some((r) => r.pending) ? 'Decide the close ones yourself: one letter can change a term.' : 'Missed labels are hidden first next time.' }));
     results.forEach((r, n) => { inputs[n].value = r.given; });
   } else {
     side.append(h('p', { class: 'muted', text: 'Fill in each blank from memory.' }));
@@ -393,14 +453,23 @@ function recallView(s) {
   side.append(form);
 
   const shown = results ? s.svg : blankOut(s.svg, hide, dom);
-  queueMicrotask(() => inputs[0]?.focus());
+  if (!results) queueMicrotask(() => inputs[0]?.focus());
   return h('div', { class: 'recall' }, picture(shown, `${s.title} with ${hide.length} labels hidden`), side);
+
+  function settle(n, correct) {
+    const next = results.map((r, i) => (i === n ? { ...r, pending: false, correct } : r));
+    deck.recall = { ...(deck.recall ?? {}), [s.key]: recordResult(deck.recall?.[s.key] ?? {}, s.recall[hide[n]], correct) };
+    store.saveDeck(deck);
+    state.recall = { ...state.recall, results: next };
+    renderDeck();
+  }
 
   async function check(given) {
     const graded = given.map((g, n) => ({ given: g, expected: s.recall[hide[n]], local: localGrade(s.recall[hide[n]], g) }));
     const unsure = graded.map((g, n) => (g.local === 'unsure' ? n : -1)).filter((n) => n >= 0);
     let modelResults = [];
-    if (unsure.length) {
+    // Pictures copied from notes are never judged by AI: the student compares the two answers.
+    if (unsure.length && deck.made !== 'notes') {
       try {
         const claude = await getModel({ prompt: false });
         if (claude) {
@@ -411,11 +480,11 @@ function recallView(s) {
     }
     const res = graded.map((g, n) => {
       const m = modelResults[unsure.indexOf(n)];
-      if (g.local === 'unsure') return { given: g.given, correct: Boolean(m?.correct), feedback: m?.feedback ?? 'Not an exact match. Add an API key to have close answers checked for meaning.' };
+      if (g.local === 'unsure') return m ? { given: g.given, correct: Boolean(m.correct), feedback: m.feedback ?? '' } : { given: g.given, correct: false, pending: true };
       return { given: g.given, correct: g.local === 'right', feedback: '' };
     });
     let next = deck.recall?.[s.key] ?? {};
-    res.forEach((r, n) => { next = recordResult(next, s.recall[hide[n]], r.correct); });
+    res.forEach((r, n) => { if (!r.pending) next = recordResult(next, s.recall[hide[n]], r.correct); });
     deck.recall = { ...(deck.recall ?? {}), [s.key]: next };
     store.saveDeck(deck);
     state.recall = { ...state.recall, results: res };
@@ -488,7 +557,7 @@ function explainView(s) {
     renderDeck();
     let model = null;
     try {
-      const claude = await getModel({ prompt: false });
+      const claude = state.deck.made === 'notes' ? null : await getModel({ prompt: false });
       if (claude) model = await claude.call({ task: explainTask(s, ex.text), schema: EXPLAIN_SCHEMA, effort: 'low', maxTokens: 6000 });
     } catch (err) { toast(`Couldn’t check it: ${err.message}`); }
     ex.busy = false;
@@ -510,7 +579,7 @@ function explainResult(s, { terms, model }) {
   if (!model) {
     // No key: the student ticks the facts off themselves.
     return h('div', { class: 'told' }, termLine,
-      h('p', { class: 'muted', text: 'Tick the facts you said. Add an API key to have them checked for you.' }),
+      h('p', { class: 'muted', text: 'Tick the facts you said.' }),
       h('ul', { class: 'facts' }, s.questions.map((q) => h('li', {}, h('label', {}, h('input', { type: 'checkbox' }), h('span', {}, h('b', { text: q.answer }), h('small', { text: q.q })))))));
   }
   const facts = s.questions.map((q, i) => ({ q, ...(model.facts?.[i] ?? { covered: false, note: '' }) }));
@@ -540,7 +609,7 @@ document.addEventListener('keydown', (e) => {
   if (!state.deck || state.controller || e.target.closest('input, textarea, select, dialog')) return;
   if (e.key === 'ArrowRight' || e.key === 'j') go(state.index + 1);
   else if (e.key === 'ArrowLeft' || e.key === 'k') go(state.index - 1);
-  else if (['1', '2', '3', '4'].includes(e.key)) { state.mode = ['look', 'recall', 'quiz', 'explain'][+e.key - 1]; state.recall = null; renderDeck(); }
+  else if (['1', '2', '3', '4'].includes(e.key)) { e.preventDefault(); /* or the digit lands in the first answer */ state.mode = ['look', 'recall', 'quiz', 'explain'][+e.key - 1]; state.recall = null; renderDeck(); }
 });
 window.addEventListener('beforeunload', (e) => { if (state.controller) e.preventDefault(); });
 
