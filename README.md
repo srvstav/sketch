@@ -1,25 +1,41 @@
 # sketch
 
-**Paste your course notes and get labelled pictures of the main ideas. Then sketch hides the labels and you fill them in.**
+**Paste your notes and get study cards made only from your own sentences. Then sketch hides the key terms and you fill them in.**
 
-**[Open sketch](https://srvstav.github.io/sketch/)** · free, no account · click *Open example* to try it without a key
+**[Open sketch](https://srvstav.github.io/sketch/)** · free, no account, no AI key, works right away
 
-![Recall practice in sketch: a picture of glycolysis as a factory line, with some labels hidden and blanks to fill in](docs/recall.png)
+![Recall practice in sketch: cards about glycolysis with three key terms hidden and blanks to fill in](docs/recall.png)
 
-The picture above was made by sketch from [these notes](examples/cellular-respiration/notes.md) with a free Gemini
-model. The example inside the app is drawn by hand, to show how a deck works before you add a key.
-
-- **The shape fits the idea.** A process becomes a factory line, a loop becomes a wheel, a cause becomes dominoes.
-- **Each picture is checked.** A second model call sees only the picture and answers exam-style questions about your
-  notes. Below 80%, sketch redraws it. It can still make mistakes, so compare it with your notes.
-- **You do the remembering.** Labels you miss come back first, and reviews are spaced over 1, 3, 7, 16 and 35 days.
-- **It runs in your browser.** You bring a key ([free from Google](https://aistudio.google.com/apikey)). Your notes go
-  only to the AI provider you choose.
+- **Nothing is made up.** No AI writes the cards. Every sentence is copied from your notes, then checked letter by
+  letter against them. If your notes have a mistake, the cards have it too.
+- **Nothing goes missing quietly.** Tables, code, and maths a PDF can't pass on are left out, and sketch lists them.
+- **Close is not correct.** *Hypotonic* is not accepted for *hypertonic*, or 1915 for 1914. If your answer isn't the
+  same, sketch shows both and you decide.
+- **You do the remembering.** Terms you miss come back first, and reviews are spaced over 1, 3, 7, 16 and 35 days.
+- **Your notes stay on your device.** PDFs are read in the browser too.
 
 sketch is new and hasn't been tested with a class yet. If you try it on real notes,
 [tell me what was confusing](https://github.com/srvstav/sketch/issues).
 
-## How it works
+## From your notes (the default)
+
+`src/notes.js` splits notes at headings and bullets and lays each point out as a card. Some rules it follows:
+
+- A sub-point is never shown without the line it belongs to, and every card names its topic.
+- Two lines are joined only when the second clearly continues the first. Otherwise your line break stays.
+- Arrows appear only where your notes have one, and only when the chain can be read one way.
+- In PDFs, powers and indices are kept (10⁻⁹, SO₄²⁻). Flattened fractions and roots are marked ⍰ and left out; you can
+  fix the text before making the cards.
+
+What it can't do: read scans, photos or handwriting, or tell you that your notes are wrong.
+
+The tests build cards from 1,500 scrambled sets of awkward notes and check that no words were added or lost without
+being listed.
+
+## Draw with AI (optional)
+
+This mode rewords your notes and picks a picture whose shape fits each idea. **It can get facts wrong**, so compare it
+with your notes. It needs your own key.
 
 1. **Map.** The model reads the material and finds the 3–8 core ideas. For each one it picks a shape that matches its
    structure: a process becomes a machine, a trade-off a seesaw, an argument a road with a fork. It also writes
@@ -30,12 +46,11 @@ sketch is new and hasn't been tested with a class yet. If you try it on real not
    e.g. scissors for a split, battery for ATP made) and its key number on a badge; numbers are recall labels too. Other shapes are drawn by the model.
 3. **Check.** A second call sees *only the rendered picture* and answers the questions. A grader marks the answers
    against the material. Below 80%, sketch redraws with a list of what was missing (up to 3 rounds) and keeps the best.
-4. **Recall.** Labels go blank and you fill them in. Close answers are checked for meaning. The ones you miss come
-   back first next time.
+4. **Recall.** Labels go blank and you fill them in. With a key, close answers are checked for meaning by the model.
 5. **Explain.** Say or type the idea as if to a friend who missed the class. sketch lists which key facts you covered,
    which you left out, and anything you got wrong. Without a key it checks which key terms you used.
 
-Runs entirely in the browser with your own key: **Gemini** (free tier works: [aistudio.google.com/apikey](https://aistudio.google.com/apikey)), **Anthropic** or **OpenAI**. The key's format picks the provider. Your key and notes go only to that provider.
+This mode uses your own key: **Gemini** (free tier works: [aistudio.google.com/apikey](https://aistudio.google.com/apikey)), **Anthropic** or **OpenAI**. The key's format picks the provider. Your key and notes go only to that provider.
 
 ## Run it
 
@@ -44,13 +59,13 @@ npm install         # dev tools only: tests, e2e, CLI
 npm run serve       # → http://localhost:8080
 ```
 
-No build step. To host it, put the repo on any static host (GitHub Pages works). Try the bundled example deck
-without a key: *Open example: cellular respiration*.
+No build step. To host it, put the repo on any static host (GitHub Pages works). *Open example* runs the
+same code on `examples/cellular-respiration/notes.md`.
 
 ## Measure it
 
 ```sh
-npm test                                   # unit tests: loop, SVG cleaner, recall, export, request shape
+npm test                                   # unit tests, including the copied-word-for-word checks
 node scripts/e2e.mjs out/                  # real browser, stubbed API, screenshots into out/
 node scripts/preview-scenes.js             # every drawn shape (and worst cases) → runs/preview/*.png
 GEMINI_API_KEY=… node scripts/sketch.js notes.pdf --focus "BIO 101 midterm"   # or ANTHROPIC_API_KEY
@@ -66,6 +81,8 @@ recall test.
 
 ```
 index.html, styles.css   the app shell
+src/notes.js             notes → cards, no AI: parse, pick key terms, lay out, check against the notes
+src/pdf-text.js          text from a PDF, with powers, tables and fractions handled
 src/prompts.js           system prompt, shape library, drawing rules, JSON schemas  ← the part to tune
 src/pipeline.js          map → draw → check → redraw, per idea in parallel (model injected; no DOM)
 src/scenes.js            the five drawn shapes + overview: words in, laid-out SVG out
@@ -77,7 +94,7 @@ src/recall.js            which labels to hide, local answer grading
 src/app.js               UI (home / run / deck)
 src/files.js store.js render.js export.js   browser I/O
 scripts/sketch.js          CLI + eval harness     scripts/e2e.mjs   browser test
-examples/                hand-drawn example deck + notes, summary and quiz for the recall test
+examples/                notes behind "Open example", an older hand-drawn deck, summary and quiz for the recall test
 ```
 
 ## Gemini free tier
@@ -90,7 +107,7 @@ examples/                hand-drawn example deck + notes, summary and quiz for t
 
 - Pictures are cleaned with an allowlist (no scripts, foreign objects, external links or event handlers) and only
   ever shown through `<img>`, which never runs scripts. Imported decks are cleaned again.
-- A strict Content-Security-Policy limits the page to its own files, esm.sh (the Claude SDK), Google Fonts, and the
+- A strict Content-Security-Policy limits the page to its own files, esm.sh (the Claude SDK and pdf.js), Google Fonts, and the
   Anthropic and Gemini APIs.
 - The judge call never sees your material, only the picture, so a picture can't pass by leaning on the text.
 

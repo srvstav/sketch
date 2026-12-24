@@ -28,15 +28,22 @@ export function levenshtein(a, b) {
   return prev[b.length];
 }
 
-/** 'right' | 'wrong' | 'unsure' — unsure answers go to the model. */
+// Marks that change an answer: NAD⁺ is not NAD, −2 is not +2, 10² is not 102. A hyphen inside a word doesn't count.
+const SUPERSCRIPT = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
+const spellOut = (s) => String(s ?? '').replace(/[⁰¹²³⁴-⁹]/g, (c) => `^${SUPERSCRIPT[c]}`).normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+const signs = (s) => (spellOut(s).replace(/−/g, '-').match(/[+<>≤≥≠±×÷=~≈%^/]|(?<![\p{L}\p{N}]\s?)-(?=\s?[\d.])|-$/gu) ?? []).join('');
+const strictKey = (s) => spellOut(s).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:the|an?) (?=.)/, '');
+
+/**
+ * 'right' | 'wrong' | 'unsure'. Only the same answer is right; case, accents, hyphens and a leading "the" are ignored.
+ * Nothing close is ever accepted automatically: hypotonic/hypertonic and 1914/1915 are one or two letters apart.
+ */
 export function localGrade(expected, given) {
-  const e = normalize(expected);
-  const g = normalize(given);
-  if (!g) return 'wrong';
-  if (e === g) return 'right';
-  const dist = levenshtein(e, g);
-  if (dist <= Math.max(1, Math.floor(e.length * 0.2))) return 'right'; // spelling slip
-  return 'unsure';
+  if (!String(given ?? '').trim()) return 'wrong';
+  const e = strictKey(expected), g = strictKey(given);
+  const isSymbol = (s) => /^[A-Z][A-Za-z]?$/.test(String(s).trim());
+  const symbol = isSymbol(expected) && isSymbol(given) && expected.trim() !== given.trim(); // Co is not CO
+  return e && e === g && signs(expected) === signs(given) && !symbol ? 'right' : 'unsure';
 }
 
 /**

@@ -88,7 +88,8 @@ export function blankOut(svg, hide, { DOMParser }) {
     const t = labels[idx];
     if (!t) return;
     t.textContent = ` ${CIRCLED[n] ?? `(${n + 1})`} `;
-    t.setAttribute('fill', '#E4472B');
+    t.removeAttribute('textLength'); // the mark is narrower than the word it replaces
+    t.setAttribute('fill', '#C2185B');
     t.setAttribute('font-weight', '800');
   });
   return doc.documentElement.outerHTML;

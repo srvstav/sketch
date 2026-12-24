@@ -82,7 +82,7 @@ await page.reload();
 const step = async (name, fn) => { await fn(); await page.screenshot({ path: join(out, `${name}.png`) }); console.log('✓', name); };
 
 await step('1-home', () => page.goto(base, { waitUntil: 'networkidle' }));
-await step('2-example', async () => { await page.getByText("Open example").click(); await page.getByRole('heading', { name: /The big picture/ }).waitFor(); });
+await step('2-example', async () => { await page.getByText("Open example").click(); await page.getByRole('heading', { name: /Cellular respiration/ }).waitFor(); });
 await step('3-example-idea', async () => { await page.keyboard.press('ArrowRight'); await page.getByRole('heading', { name: /Glycolysis/ }).waitFor(); });
 await step('4-recall', async () => { await page.keyboard.press('2'); await page.getByRole('button', { name: 'Check' }).waitFor(); });
 await step('5-recall-checked', async () => {
@@ -90,9 +90,15 @@ await step('5-recall-checked', async () => {
   await inputs.first().waitFor();
   const n = await inputs.count();
   if (n < 2) problems.push(`example recall shows ${n} blanks`);
-  for (let i = 0; i < n; i++) await inputs.nth(i).fill(i === 0 ? 'cytoplasm' : 'no idea');
+  for (let i = 0; i < n; i++) await inputs.nth(i).fill('no idea');
   await page.getByRole('button', { name: 'Check' }).click();
   await page.locator('.tally').waitFor();
+  // Close answers are the student's call, and nothing is recorded until they decide.
+  const pending = await page.getByRole('button', { name: /: different answer$/ }).count();
+  if (pending !== n) problems.push(`${pending} answers left for the student to judge, expected ${n}`);
+  await page.getByRole('button', { name: /: same answer$/ }).first().click();
+  await page.getByRole('button', { name: /: different answer$/ }).first().click();
+  if (await page.locator('.result.right').count() !== 1 || await page.locator('.result.wrong').count() !== 1) problems.push('self-marking gave the wrong tally');
 });
 await step('6-quiz', async () => { await page.getByRole('tab', { name: /Questions/ }).click(); await page.locator('.quiz').waitFor(); });
 const explain = async () => {
@@ -106,14 +112,47 @@ await step('6b-explain-no-key', async () => {
   if (!(await page.locator('.facts input[type=checkbox]').count())) problems.push('explain without a key shows no self-check list');
 });
 
+// notes → pictures with no key, from pasted text and from a real PDF; nothing may leave the device
+const sent = [];
+page.on('request', (q) => { if (q.method() !== 'GET') sent.push(q.url()); });
+await step('6c-notes-no-key', async () => {
+  await page.locator('[data-go=home]').click();
+  await page.getByLabel('Paste notes').fill('# Osmosis\n- Water moves through a **partially permeable** membrane.\n- It does not need energy.\n\n| a | b |\n');
+  await page.getByRole('button', { name: 'Make pictures' }).click();
+  await page.getByText('Copied from your notes.').waitFor();
+  if (!(await page.getByText('1 thing was left out of this deck').count())) problems.push('a left-out table row was not reported');
+});
+await step('6d-pdf-no-key', async () => {
+  const maker = await browser.newPage();
+  await maker.setContent(`<style>body{font:12pt Helvetica}h1{font-size:22pt}.b{break-before:page}</style><h1>Membrane transport</h1><p>Osmosis is the net movement of water through a partially permeable membrane. It does not need energy from CO<sub>2</sub> or ATP, and it carries on until both sides have the same water potential.</p><ul><li>Hypotonic: cells swell</li><li>Hypertonic: cells do not swell</li></ul><h1 class="b">Clotting</h1><p>prothrombin → thrombin → fibrin</p><p>A membrane is about 10<sup>−9</sup> m thick.</p><p>Mean speed is always <math><mfrac><mi>s</mi><mi>t</mi></mfrac></math> over the journey.</p><table><tr><td style='width:200px'>Warfarin</td><td>5 mg</td></tr></table>`);
+  const buffer = await maker.pdf({ format: 'A4' });
+  await maker.close();
+  await page.locator('[data-go=home]').click();
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'lecture.pdf', mimeType: 'application/pdf', buffer });
+  const box = page.getByLabel('Text of lecture.pdf');
+  await box.waitFor({ state: 'attached', timeout: 30000 });
+  console.log(`   pdf text: ${JSON.stringify(await box.inputValue())}`);
+  await page.getByText('Check the text').click();
+  await page.screenshot({ path: join(out, '6d-pdf-text.png') });
+  await page.getByRole('button', { name: 'Make pictures' }).click();
+  await page.getByRole('heading', { name: /Membrane transport/ }).waitFor();
+  const core = await page.evaluate(() => JSON.parse(localStorage.getItem('sketch:decks:v1'))[0].ideas.map((i) => i.core).join(' '));
+  for (const want of ['CO₂ or ATP', 'about 10⁻⁹ m', 'Hypertonic: cells do not swell', 'prothrombin → thrombin → fibrin']) if (!core.includes(want)) problems.push(`pdf lost: ${want}`);
+  if (/Mean speed|Warfarin/.test(core)) problems.push('pdf: a fraction or a table row was shown as if it were a sentence');
+  const left = await page.evaluate(() => JSON.parse(localStorage.getItem('sketch:decks:v1'))[0].coverage.left.join(' '));
+  if (!/Mean speed/.test(left) || !/Warfarin/.test(left)) problems.push(`pdf: left out without saying so: ${left}`);
+});
+if (sent.length) problems.push(`notes mode sent something: ${sent}`);
+
 // full run with a stubbed API
 await page.locator('[data-go=home]').click();
 await page.getByRole('button', { name: 'Key & settings' }).click();
 await page.locator('input[name=key]').fill('sk-ant-e2e-test');
 await page.getByRole('button', { name: 'Save' }).click();
 await page.getByLabel('Paste notes').fill('Photosynthesis turns light into sugar. Light reactions in the thylakoid make ATP; the Calvin cycle in the stroma fixes CO2.');
+await page.getByText('Draw with AI instead').click();
 await page.getByLabel('Exam focus').fill('Bio midterm');
-await step('7-running', async () => { await page.getByRole('button', { name: "Make pictures" }).click(); await page.getByText('Light reactions').first().waitFor(); });
+await step('7-running', async () => { await page.getByRole('button', { name: 'Draw with AI' }).click(); await page.getByText('Light reactions').first().waitFor(); });
 await step('8-deck', async () => { await page.locator('.deck').waitFor({ timeout: 30000 }); });
 await step('9-deck-idea', async () => { await page.keyboard.press('ArrowRight'); await page.locator('details.check-log').waitFor(); await page.locator('details.check-log summary').click(); });
 await step('10-recall-model-graded', async () => {
@@ -161,7 +200,8 @@ await page.locator('input[name=key]').fill('AQ.e2e-gemini');
 if (!(await page.locator('select[name=model]').inputValue()).startsWith('gemini')) problems.push('model list did not switch to Gemini');
 await page.getByRole('button', { name: 'Save' }).click();
 await page.getByLabel('Paste notes').fill('Gemini run: photosynthesis notes.');
-await step('11-gemini-deck', async () => { await page.getByRole('button', { name: 'Make pictures' }).click(); await page.locator('.deck').waitFor({ timeout: 30000 }).catch(async () => problems.push(`gemini run did not finish; toasts: ${await page.locator('.toast').allTextContents()} | page: ${(await page.locator('main').innerText()).slice(0, 300)}`)); });
+await page.getByText('Draw with AI instead').click();
+await step('11-gemini-deck', async () => { await page.getByRole('button', { name: 'Draw with AI' }).click(); await page.locator('.deck').waitFor({ timeout: 30000 }).catch(async () => problems.push(`gemini run did not finish; toasts: ${await page.locator('.toast').allTextContents()} | page: ${(await page.locator('main').innerText()).slice(0, 300)}`)); });
 if (!gemini.length) problems.push('no Gemini calls');
 if (gemini.some((g) => g.headers['x-goog-api-key'] !== 'AQ.e2e-gemini')) problems.push('Gemini key header missing');
 console.log(`gemini calls: ${gemini.length}`);
@@ -181,7 +221,8 @@ await page.locator('input[name=key]').fill('sk-proj-e2e');
 if ((await page.locator('#provider').textContent()) !== 'Detected: OpenAI') problems.push('provider badge wrong');
 await page.getByRole('button', { name: 'Save' }).click();
 await page.getByLabel('Paste notes').fill('OpenAI run: photosynthesis notes.');
-await step('12-openai-deck', async () => { await page.getByRole('button', { name: 'Make pictures' }).click(); await page.locator('.deck').waitFor({ timeout: 30000 }).catch(async (e) => { problems.push(`openai run did not finish; toasts: ${await page.locator('.toast').allTextContents()}`); }); });
+await page.getByText('Draw with AI instead').click();
+await step('12-openai-deck', async () => { await page.getByRole('button', { name: 'Draw with AI' }).click(); await page.locator('.deck').waitFor({ timeout: 30000 }).catch(async (e) => { problems.push(`openai run did not finish; toasts: ${await page.locator('.toast').allTextContents()}`); }); });
 if (!openai.length || openai.some((o) => o.headers.authorization !== 'Bearer sk-proj-e2e')) problems.push('OpenAI calls missing or wrong auth');
 console.log(`openai calls: ${openai.length}`);
 
@@ -191,7 +232,7 @@ m.on('pageerror', (e) => problems.push(`mobile pageerror: ${e.message}`));
 await m.goto(base, { waitUntil: 'networkidle' });
 await m.screenshot({ path: join(out, '13-mobile-home.png'), fullPage: true });
 await m.getByText("Open example").click();
-await m.getByRole('heading', { name: /The big picture/ }).waitFor();
+await m.getByRole('heading', { name: /Cellular respiration/ }).waitFor();
 await m.screenshot({ path: join(out, '14-mobile-deck.png'), fullPage: true });
 const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 if (overflow) problems.push('mobile: horizontal scroll');
