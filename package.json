@@ -14,10 +14,13 @@
   "type": "module",
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.130.0",
-    "linkedom": "^0.18.13",
+    "linkedom": "^0.18.15",
     "playwright": "^1.64.1"
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "domutils": "^4.1.2"
   }
 }
